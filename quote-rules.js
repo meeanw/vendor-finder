@@ -399,6 +399,7 @@
   }
   var CUST_DAY = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   var CUST_MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var CUST_WEEK = {'sunday':0,'monday':1,'tuesday':2,'wednesday':3,'thursday':4,'friday':5,'saturday':6,'sun':0,'mon':1,'tue':2,'tues':2,'wed':3,'thu':4,'thur':4,'thurs':4,'fri':5,'sat':6};
   function customerDateText(year, monthIndex, day){
     var dt = new Date(year, monthIndex, day);
     if(dt.getFullYear() !== year || dt.getMonth() !== monthIndex || dt.getDate() !== day) return '';
@@ -410,6 +411,7 @@
     var n = new Date();
     return new Date(n.getFullYear(), n.getMonth(), n.getDate());
   }
+  function customerDayNum(dt){return Math.round(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate()) / 86400000)}
   function customerMonthIndex(name){
     var n = String(name || '').toLowerCase().replace(/\./g, '');
     if(n === 'sept') n = 'sep';
@@ -417,25 +419,30 @@
     for(i = 0; i < CUST_MON.length; i++) if(CUST_MON[i].toLowerCase() === n.slice(0, 3)) return i;
     return -1;
   }
-  // A month-and-day phrase, with an optional weekday and year. The written weekday is not trusted.
-  var CUST_ONE = /^(?:(?:Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sun|Mon|Tue|Tues|Wed|Thu|Thur|Thurs|Fri|Sat|Today|Tomorrow),?\s+)?(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?$/i;
-  function customerOneDate(phrase, ref, rollForward, start){
+  // Optional weekday, then a month and day, then an optional year. The weekday never chooses the year.
+  var CUST_ONE = /^(?:(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sun|Mon|Tue|Tues|Wed|Thu|Thur|Thurs|Fri|Sat|Today|Tomorrow),?\s+)?(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?$/i;
+  function customerClosestDate(month, day, anchor){
+    var y0 = anchor.getFullYear(), best = null, bestAbs = 1e9, y;
+    for(y = y0 - 1; y <= y0 + 1; y++){
+      var dt = new Date(y, month, day);
+      if(dt.getFullYear() !== y || dt.getMonth() !== month || dt.getDate() !== day) continue;
+      var diff = Math.abs(customerDayNum(dt) - customerDayNum(anchor));
+      if(diff < bestAbs){ bestAbs = diff; best = dt; }
+    }
+    return best;
+  }
+  function customerPhraseDate(phrase, anchor, hasChecked){
     var m = CUST_ONE.exec(String(phrase || '').trim());
     if(!m) return null;
-    var month = customerMonthIndex(m[1]), day = +m[2], year = m[3] ? +m[3] : 0;
+    var written = m[1] ? CUST_WEEK[m[1].toLowerCase()] : -1;
+    if(written === undefined) written = -1;
+    var month = customerMonthIndex(m[2]), day = +m[3], explicit = m[4] ? +m[4] : 0;
     if(month < 0 || day < 1 || day > 31) return null;
-    if(!year){
-      if(start){
-        year = start.getFullYear();
-        if(new Date(year, month, day) < start) year += 1;
-      }else{
-        year = ref.getFullYear();
-        if(rollForward && new Date(year, month, day) < new Date(ref.getFullYear(), ref.getMonth(), ref.getDate())) year += 1;
-      }
-    }
-    var dt = new Date(year, month, day);
-    if(dt.getFullYear() !== year || dt.getMonth() !== month || dt.getDate() !== day) return null;
-    return dt;
+    var dt;
+    if(hasChecked || !explicit) dt = customerClosestDate(month, day, anchor);
+    else dt = new Date(explicit, month, day);
+    if(!dt || dt.getFullYear() < 2000 || dt.getMonth() !== month || dt.getDate() !== day) return null;
+    return {dt:dt, mismatch:written >= 0 && written !== dt.getDay()};
   }
   function customerSplitRange(rest){
     var m = /^(.*?)\s+(?:and|to|through)\s+(.*)$/i.exec(rest);
@@ -444,31 +451,78 @@
     if(m) return [m[1].trim(), m[2].trim()];
     return null;
   }
-  function formatCustomerDateNote(note, refIso){
+  function customerBackInStock(text){
+    var s = String(text || '');
+    var m = /back\s+in\s+stock\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i.exec(s);
+    if(m){
+      var dt = new Date(+m[3], +m[1] - 1, +m[2]);
+      if(dt.getFullYear() === +m[3] && dt.getMonth() === +m[1] - 1 && dt.getDate() === +m[2]) return {dt:dt, label:m[1] + '/' + m[2] + '/' + m[3]};
+    }
+    m = /back\s+in\s+stock\s+([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})/i.exec(s);
+    if(m){
+      var month = customerMonthIndex(m[1]);
+      var dt2 = month < 0 ? null : new Date(+m[3], month, +m[2]);
+      if(dt2 && dt2.getMonth() === month && dt2.getDate() === +m[2]) return {dt:dt2, label:(month + 1) + '/' + (+m[2]) + '/' + m[3]};
+    }
+    return null;
+  }
+  function parseCustomerDelivery(note, refIso){
     var raw = String(note == null ? '' : note).replace(/\s+/g, ' ').trim();
-    if(!raw) return '';
-    var ref = customerRefDate(refIso), body = raw, checked = '';
+    var ref = customerRefDate(refIso), body = raw, checkedPhrase = '', checked = null;
+    if(!raw) return {raw:'', formatted:'', checked:null, start:null, end:null, mismatch:false};
     var cm = /^(.*?)(?:\s*\(checked\s+(.+?)\))\s*$/i.exec(raw);
-    if(cm){ body = cm[1].trim(); checked = cm[2].trim(); }
-    var formatted = '', head = /^(Get it by|Get it between|Get it in|Special order:?)\s+([\s\S]+)$/i.exec(body);
+    if(cm){ body = cm[1].trim(); checkedPhrase = cm[2].trim(); }
+    var anchor = ref, hasChecked = false;
+    if(checkedPhrase){
+      var when = customerPhraseDate(checkedPhrase, ref, false);
+      if(!when) return {raw:raw, formatted:'', checked:null, start:null, end:null, mismatch:false};
+      checked = when.dt; anchor = checked; hasChecked = true;
+    }
+    var formatted = '', start = null, end = null, mismatch = false;
+    var head = /^(Get it by|Get it between|Get it in|Special order:?)\s+([\s\S]+)$/i.exec(body);
     if(head){
       var kind = head[1].toLowerCase().replace(/:$/, ''), rest = head[2].trim(), parts = customerSplitRange(rest);
       if(kind === 'get it by' && !parts){
-        var one = customerOneDate(rest, ref, true, null);
-        if(one) formatted = 'Get it by ' + customerDateText(one.getFullYear(), one.getMonth(), one.getDate());
+        var one = customerPhraseDate(rest, anchor, hasChecked);
+        if(one){ start = end = one.dt; mismatch = one.mismatch; formatted = 'Get it by ' + customerDateText(one.dt.getFullYear(), one.dt.getMonth(), one.dt.getDate()); }
       }else if(parts && kind !== 'get it by'){
-        var start = customerOneDate(parts[0], ref, true, null);
-        var end = start && customerOneDate(parts[1], ref, false, start);
-        if(start && end) formatted = 'Get it between ' + customerDateText(start.getFullYear(), start.getMonth(), start.getDate()) + ' and ' + customerDateText(end.getFullYear(), end.getMonth(), end.getDate());
+        var a = customerPhraseDate(parts[0], anchor, hasChecked);
+        var b = a && customerPhraseDate(parts[1], anchor, hasChecked);
+        if(a && b){
+          start = a.dt; end = b.dt; mismatch = !!(a.mismatch || b.mismatch);
+          formatted = 'Get it between ' + customerDateText(a.dt.getFullYear(), a.dt.getMonth(), a.dt.getDate()) + ' and ' + customerDateText(b.dt.getFullYear(), b.dt.getMonth(), b.dt.getDate());
+        }
       }
     }
-    if(!formatted) return raw;
-    if(checked){
-      var when = customerOneDate(checked, ref, false, null);
-      if(!when) return raw;
-      formatted += ' (checked ' + customerDateText(when.getFullYear(), when.getMonth(), when.getDate()) + ')';
-    }
-    return formatted;
+    if(formatted && checked) formatted += ' (checked ' + customerDateText(checked.getFullYear(), checked.getMonth(), checked.getDate()) + ')';
+    return {raw:raw, formatted:formatted, checked:checked, start:start, end:end, mismatch:mismatch};
+  }
+  function formatCustomerDateNote(note, refIso){
+    var parsed = parseCustomerDelivery(note, refIso);
+    return parsed.formatted || parsed.raw;
+  }
+  function assessDeliveryNote(note, opts){
+    opts = opts || {};
+    var today = customerRefDate(opts.today || opts.ref);
+    var parsed = parseCustomerDelivery(note, opts.today || opts.ref);
+    var stock = customerBackInStock(String(opts.notes || '') + ' ' + parsed.raw);
+    var stale = false, reason = '';
+    if(parsed.checked && customerDayNum(today) - customerDayNum(parsed.checked) > 3){ stale = true; reason = 'old-check'; }
+    if(parsed.end && customerDayNum(parsed.end) < customerDayNum(today)){ stale = true; if(!reason) reason = 'past'; }
+    var early = !!(stock && parsed.start && customerDayNum(parsed.start) < customerDayNum(stock.dt));
+    var customer = '';
+    if(early || (stale && stock)) customer = 'after back in stock ' + stock.label;
+    else if(!stale) customer = parsed.formatted || parsed.raw;
+    return {
+      formatted:parsed.formatted || parsed.raw,
+      corrected:parsed.formatted || parsed.raw,
+      customer:customer,
+      stale:stale,
+      reason:reason,
+      weekdayMismatch:parsed.mismatch,
+      early:early,
+      screen:stale ? 'Delivery estimate out of date, recheck' : ''
+    };
   }
 
   function quotedUnit(months, item){
@@ -658,6 +712,7 @@
     formatSize:formatSize,
     checkedLabel:checkedLabel,
     formatCustomerDateNote:formatCustomerDateNote,
+    assessDeliveryNote:assessDeliveryNote,
     quotedUnit:quotedUnit,
     customerFinanceLines:customerFinanceLines,
     PET_EXCLUSION:PET_EXCLUSION,

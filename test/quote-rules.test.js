@@ -311,6 +311,34 @@ test('a single-letter import name is incomplete, and a later crop cannot replace
   assert.equal(VFQ.preferProductName('TV', 'Television stand'), 'Television stand');
 });
 
+test('a past delivery date stays in the year it was checked and a stale estimate is not current', function(){
+  var today = '2026-12-07';
+  var callisto = 'Get it by Tue, Nov 23 (checked Fri, Nov 20, 2026)';
+  var rolled = 'Get it by Tue, Nov 23, 2027 (checked Fri, Nov 20, 2026)';
+  [callisto, rolled].forEach(function(note){
+    assert.equal(VFQ.formatCustomerDateNote(note, today), 'Get it by Mon, Nov 23, 2026 (checked Fri, Nov 20, 2026)');
+    var view = VFQ.assessDeliveryNote(note, {today:today, notes:'Back in stock 12/22/2026'});
+    assert.equal(view.weekdayMismatch, true);
+    assert.equal(view.stale, true);
+    assert.equal(view.screen, 'Delivery estimate out of date, recheck');
+    assert.equal(view.customer, 'after back in stock 12/22/2026');
+    assert.equal(view.customer.indexOf('Nov 23'), -1);
+    assert.equal(view.formatted.indexOf('2027'), -1);
+  });
+  var oldCheck = VFQ.assessDeliveryNote('Get it by Mon, Dec 21 (checked Thu, Dec 3, 2026)', {today:today});
+  assert.equal(oldCheck.stale, true);
+  assert.equal(oldCheck.reason, 'old-check');
+  assert.equal(oldCheck.customer, '');
+  var fresh = VFQ.assessDeliveryNote('Get it by Monday, December 14 (checked Mon, Dec 7, 2026)', {today:today});
+  assert.equal(fresh.stale, false);
+  assert.equal(fresh.customer, 'Get it by Mon, Dec 14, 2026 (checked Mon, Dec 7, 2026)');
+  var threeDays = VFQ.assessDeliveryNote('Get it by Mon, Dec 14 (checked Fri, Dec 4, 2026)', {today:today});
+  assert.equal(threeDays.stale, false);
+  var unparsed = VFQ.assessDeliveryNote('Ask the warehouse', {today:today});
+  assert.equal(unparsed.customer, 'Ask the warehouse');
+  assert.equal(unparsed.stale, false);
+});
+
 test('customer dates use one weekday style, including a year-end range', function(){
   var ref = '2026-11-21';
   assert.equal(VFQ.formatCustomerDateNote('Get it by Monday, November 23 (checked Nov 20, 2026)', ref), 'Get it by Mon, Nov 23, 2026 (checked Fri, Nov 20, 2026)');
