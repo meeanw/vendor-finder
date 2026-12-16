@@ -49,13 +49,13 @@ test('floor samples and a sale that ends inside the hold are stated in the text 
   var api = loadPage().api;
   api.load(base({items:[
     {v:'Raymour & Flanigan', d:'Floor sample chair', p:'400.00', q:'1', tg:{t:'floor', w:'800'}},
-    {v:'Raymour & Flanigan', d:'Sale sofa', p:'200.00', rg:'300.00', q:'1', tg:{t:'sale', se:'2026-11-21'}}
+    {v:'Raymour & Flanigan', d:'Sale sofa', p:'200.00', rg:'300.00', q:'1', tg:{t:'sale', se:'2026-12-08'}}
   ]}));
   var text = api.text();
   var email = api.email();
   [text, email].forEach(function(msg){
     assert.match(msg, /Floor sample, sold as is\. No layaways, no warranties\./);
-    assert.match(msg, /Sale price good through Sat, Nov 21, 2026 only; the quote is otherwise valid 72 hours, until /);
+    assert.match(msg, /Sale price good through Tue, Dec 8, 2026 only; the quote is otherwise valid 72 hours, until /);
   });
   assert.match(text, /\$400\.00/);
   assert.match(text, /\$200\.00/);
@@ -346,8 +346,8 @@ test('quote wording fixes from the v2.7.7 sample review', function(){
   assert.equal(opt.indexOf(', Outlet'), -1);
   assert.match(opt, /Outlet pricing does not apply with financing over 18 months\./);
 
-  api.load(base({ext:false, items:[{v:'Raymour & Flanigan', d:'Sale sofa', p:'200.00', rg:'300.00', q:'1', tg:{t:'sale', se:'2026-11-21'}}]}));
-  assert.match(api.email(), /Sale price good through Sat, Nov 21, 2026 only; the quote is otherwise valid 72 hours, until /);
+  api.load(base({ext:false, items:[{v:'Raymour & Flanigan', d:'Sale sofa', p:'200.00', rg:'300.00', q:'1', tg:{t:'sale', se:'2026-12-08'}}]}));
+  assert.match(api.email(), /Sale price good through Tue, Dec 8, 2026 only; the quote is otherwise valid 72 hours, until /);
   assert.equal(api.email().split('Sale price good through').length, 2);
 
   api.load(base({items:[{v:'Raymour & Flanigan', d:'Floor sample chair', p:'400.00', q:'1', tg:{t:'floor'}}]}));
@@ -383,7 +383,7 @@ test('the quote number sits on its own line, with no period before a dot', funct
   api.load(base({items:[{v:'Raymour & Flanigan', d:'Chair', p:'100.00', q:'1'}]}));
   noDot(api.text()); noDot(api.email());
   assert.match(api.text(), /This price is held for you for 72 hours, until .+\nQuote #Q-/);
-  api.load(base({items:[{v:'Raymour & Flanigan', d:'Sale sofa', p:'200.00', rg:'300.00', q:'1', tg:{t:'sale', se:'2026-11-21'}}]}));
+  api.load(base({items:[{v:'Raymour & Flanigan', d:'Sale sofa', p:'200.00', rg:'300.00', q:'1', tg:{t:'sale', se:'2026-12-08'}}]}));
   noDot(api.text()); noDot(api.email());
   assert.match(api.text(), /quote is otherwise valid 72 hours, until .+\.\nQuote #Q-/);
   api.load(base({items:[{v:'Raymour & Flanigan', d:'Floor sample chair', p:'400.00', q:'1', tg:{t:'floor'}}]}));
@@ -392,15 +392,17 @@ test('the quote number sits on its own line, with no period before a dot', funct
 });
 
 test('the prepared-by line and delivery notes use the customer date style', function(){
-  var api = loadPage().api;
+  var page = loadPage();
+  var api = page.api;
   api.load(base({qn:'Q-261121-ABCD', items:[{v:'Raymour & Flanigan', d:'Rowan Bed', p:'1785.95', q:'1', e:'Get it by Monday, November 23 (checked Nov 20, 2026)'}]}));
   var email = api.email();
   var text = api.text();
   assert.match(email, /Quote #Q-261121-ABCD · Sat, Nov 21, 2026 · Prepared by /);
-  assert.match(email, /Estimated delivery: Get it by Mon, Nov 23, 2026 \(checked Fri, Nov 20, 2026\)/);
-  assert.match(text, /Est\. delivery: Get it by Mon, Nov 23, 2026 \(checked Fri, Nov 20, 2026\)/);
-  assert.equal(email.indexOf('Monday, November'), -1);
-  assert.equal(text.indexOf('Monday, November'), -1);
+  assert.equal(page.doc.getElementById('re0').value, 'Get it by Mon, Nov 23, 2026 (checked Fri, Nov 20, 2026)');
+  assert.match(page.doc.getElementById('ritems').textContent, /Delivery estimate out of date, recheck/);
+  assert.equal(email.indexOf('Nov 23'), -1);
+  assert.equal(text.indexOf('Nov 23'), -1);
+  assert.equal(email.indexOf('2027'), -1);
   api.load(base({email:'', qn:'Q-261121-ABCD', items:[{v:'Raymour & Flanigan', d:'Rowan Bed', p:'1785.95', q:'1', e:'Special order: December 28 to January 4'}]}));
   assert.match(api.text(), /Est\. delivery: Get it between Mon, Dec 28, 2026 and Mon, Jan 4, 2027/);
   api.load(base({qn:'Q-261121-ABCD', items:[{v:'Raymour & Flanigan', d:'Rowan Bed', p:'1785.95', q:'1', e:'Ask the warehouse'}]}));
@@ -486,13 +488,84 @@ test('v2.7.9 customer wording', function(){
   api.load(base({needed:'', ext:false, items:[{v:'Raymour & Flanigan', d:'Chair', p:'100.00', q:'1'}]}));
   assert.equal(api.email().indexOf('Displayed prices are regular prices.'), -1);
   assert.equal(api.text().indexOf('Financing terms longer than 18 months'), -1);
-  api.load(base({needed:'', ext:false, items:[{v:'Raymour & Flanigan', d:'Sale sofa', p:'200.00', rg:'300.00', q:'1', tg:{t:'sale', se:'2026-12-01'}}]}));
-  assert.match(api.email(), /Sale ends Tue, Dec 1, 2026\./);
+  api.load(base({needed:'', ext:false, items:[{v:'Raymour & Flanigan', d:'Sale sofa', p:'200.00', rg:'300.00', q:'1', tg:{t:'sale', se:'2026-12-15'}}]}));
+  assert.match(api.email(), /Sale ends Tue, Dec 15, 2026\./);
+});
+
+test('a fresh showroom lookup replaces a stale delivery estimate', async function(){
+  var page = loadPage();
+  var api = page.api;
+  var doc = page.doc;
+  page.win.fetch = function(url){
+    var s = String(url);
+    if(s.indexOf('sku-index.json') >= 0) return Promise.resolve({ok:true, json:function(){ return Promise.resolve({'545060179':['Callisto Side Chair','/dining-rooms/dining-chairs/callisto-side-chair-545060179']}); }});
+    if(s.indexOf('sku-details.json') >= 0) return Promise.resolve({ok:true, json:function(){ return Promise.resolve({'545060179':{delivery:'Get it by Monday, December 14', checked:'2026-12-07'}}); }});
+    if(s.indexOf('/search/') >= 0) return Promise.resolve({ok:true, json:function(){ return Promise.resolve({response:{total_num_results:0, results:[]}}); }});
+    return Promise.resolve({ok:false, status:404, json:function(){ return Promise.resolve({}); }});
+  };
+  api.load(base({items:[{v:'Raymour & Flanigan', d:'Callisto Stackable Uph Side Chair', sku:'545060179', p:'200.00', q:'1', e:'Get it by Tue, Nov 23, 2027 (checked Fri, Nov 20, 2026)'}]}));
+  assert.match(doc.getElementById('ritems').textContent, /Delivery estimate out of date, recheck/);
+  assert.equal(api.email().indexOf('Nov 23'), -1);
+  doc.querySelector('[data-wp="0"]').click();
+  await wait();
+  assert.equal(doc.getElementById('re0').value, 'Get it by Mon, Dec 14, 2026 (checked Mon, Dec 7, 2026)');
+  assert.equal(doc.getElementById('ritems').textContent.indexOf('Delivery estimate out of date'), -1);
+  assert.match(api.email(), /Estimated delivery: Get it by Mon, Dec 14, 2026/);
+  assert.equal(api.email().indexOf('2027'), -1);
+});
+
+test('scenario quotes for the Callisto delivery fix', function(){
+  var api = loadPage().api;
+  api.load(base({
+    qn:'Q-261207-ABCD', name:'Jamie Cole', dl:'199', plat:false, ext:false,
+    items:[
+      {v:'Raymour & Flanigan', d:'Callisto dining set', sku:'100000001', q:'1', p:'2168.36', e:'Get it by Tue, Nov 23, 2027 (checked Fri, Nov 20, 2026)', nt:'Back in stock 12/22/2026', sz:'72" W x 42" D x 30" H'},
+      {v:'Raymour & Flanigan', d:'Server', q:'1', p:'800.00', rg:'1000.00', tg:{t:'sale'}, e:'Get it by Monday, December 14 (checked Mon, Dec 7, 2026)'},
+      {v:'Raymour & Flanigan', d:'Callisto Stackable Uph Side Chair', q:'1', p:'200.00', opt:2, sz:'18" W x 22" D x 38" H', e:'Special order: December 14 to December 21 (checked Mon, Dec 7, 2026)'}
+    ]
+  }));
+  var text = api.text();
+  var email = api.email();
+  [text, email].forEach(function(msg){
+    assert.match(msg, /after back in stock 12\/22\/2026/);
+    assert.equal(msg.indexOf('Nov 23'), -1);
+    assert.equal(msg.indexOf('Nov 23, 2027'), -1);
+    assert.match(msg, /Get it by Mon, Dec 14, 2026/);
+    assert.match(msg, /Get it between Mon, Dec 14, 2026 and Mon, Dec 21, 2026/);
+  });
+  assert.match(email, /Estimated delivery: after back in stock 12\/22\/2026/);
+  assert.match(text, /Est\. delivery: after back in stock 12\/22\/2026/);
+  assert.match(email, /Option 2/);
+  assert.match(email, /Size: 18" W x 22" D x 38" H/);
+  assert.match(text, /Option 2, Callisto Stackable Uph Side Chair size: 18" W x 22" D x 38" H/);
+  api.load(base({
+    qn:'Q-261207-ABCD', ext:true, plat:true, dl:'199',
+    items:[
+      {v:'Raymour & Flanigan', d:'Sale sofa', q:'1', p:'800.00', rg:'1000.00', tg:{t:'sale'}},
+      {v:'Raymour & Flanigan', d:'Floor sample chair', q:'1', p:'400.00', tg:{t:'floor'}},
+      {v:'Raymour & Flanigan', d:'Outlet recliner', q:'1', p:'499.99', rg:'899.99', fin:'Linen', opt:2, tg:{t:'outlet'}, sz:'36" W x 39" D x 41" H'}
+    ]
+  }));
+  var mix = api.email();
+  var mixText = api.text();
+  [mix, mixText].forEach(function(msg){
+    assert.match(msg, /Sale pricing does not apply with financing over 18 months\./);
+    assert.match(msg, /Floor sample, sold as is/);
+    assert.match(msg, /Displayed prices are regular prices\. Financing longer than 18 months cannot be combined with sale or outlet pricing\./);
+    assert.match(msg, /5-Year Platinum/);
+    assert.match(msg, /check it.s still available and start the order/);
+  });
+  assert.match(mix, /Outlet pricing does not apply with financing over 18 months\./);
+  assert.match(mix, /Regular price: \$1,000\.00/);
+  assert.match(mix, /Size: 36" W x 39" D x 41" H/);
+  assert.equal(mix.indexOf(', Sale'), -1);
+  assert.equal(mix.indexOf(', Outlet'), -1);
+  fs.writeFileSync('/tmp/vf-sample-v2710.txt', 'TEXT\n'+text+'\n\nEMAIL\n'+email+'\n\nMIX TEXT\n'+mixText+'\n\nMIX EMAIL\n'+mix);
 });
 
 test('the service worker can install when the SKU files are missing', function(){
   var sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.match(sw, /VERSION='2\.7\.9'/);
+  assert.match(sw, /VERSION='2\.7\.10'/);
   var precache = sw.match(/var PRECACHE=\[(.*?)\]/)[1];
   assert.equal(precache.indexOf('sku-index.json'), -1);
   assert.equal(precache.indexOf('sku-details.json'), -1);
