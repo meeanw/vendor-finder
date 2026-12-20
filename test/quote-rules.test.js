@@ -231,12 +231,10 @@ test('the financing disclosure is included only when extended financing is on', 
     assert.match(out.text, /Estimated total:/);
     assert.match(out.email, /ESTIMATED TOTAL:/);
     if(extended){
-      assert.match(out.text, new RegExp(DISCLOSURE.replace(/[.]/g, '\\.')));
-      assert.match(out.email, new RegExp(DISCLOSURE.replace(/[.]/g, '\\.')));
-      assert.ok(out.text.indexOf(DISCLOSURE) > out.text.indexOf('Financing options:'));
-      assert.ok(out.email.indexOf(DISCLOSURE) > out.email.toLowerCase().indexOf('financing options'));
-      assert.match(out.text, /Displayed prices are regular prices\./);
-      assert.match(out.email, /Displayed prices are regular prices\./);
+      assert.equal(out.text.indexOf(DISCLOSURE), -1);
+      assert.equal(out.email.indexOf(DISCLOSURE), -1);
+      assert.equal(out.text.split('Financing terms longer than 18 months cannot be combined with sale pricing. Regular prices apply.').length, 2);
+      assert.equal(out.email.split('Financing terms longer than 18 months cannot be combined with sale pricing. Regular prices apply.').length, 2);
       assert.match(out.text, /Regular price: \$150\.00/);
       assert.match(out.email, /Regular price: \$150\.00/);
       assert.equal(out.text.indexOf('$100.00'), -1);

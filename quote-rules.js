@@ -541,14 +541,12 @@
     textLines.push(FINANCE_STANDING);
     textLines.push('Want to spread out the payments? Financing options:');
     textLines.push('https://www.raymourflanigan.com/raymour-services/financing-options');
-    customerFinanceLines(!!quote.extended).forEach(function(l){textLines.push(l)});
     var emailLines = ['Hi ' + (quote.name || 'there') + ',', ''].concat(blocks).concat(['', 'YOUR INVESTMENT']).concat(totalLines(totals, quote.zip, true));
     emailLines.push('');
     emailLines.push(PET_EXCLUSION);
     emailLines.push(FINANCE_STANDING);
     emailLines.push('Want to spread out the payments? Here are your financing options:');
     emailLines.push('https://www.raymourflanigan.com/raymour-services/financing-options');
-    customerFinanceLines(!!quote.extended).forEach(function(l){emailLines.push(l)});
     return {text:textLines.join('\n'), email:emailLines.join('\n')};
   }
 

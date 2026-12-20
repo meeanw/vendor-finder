@@ -123,7 +123,8 @@ test('outlet and sale prices stay separate, and long financing quotes the regula
   assert.equal(api.items()[0].p, '499.99');
   assert.equal(api.items()[0].rg, '899.99');
   assert.match(api.text(), /Items: \$899\.99/);
-  assert.match(api.text(), /Displayed prices are regular prices\. Financing longer than 18 months cannot be combined with sale or outlet pricing\./);
+  assert.equal(api.text().indexOf('Displayed prices are regular prices.'), -1);
+  assert.match(api.text(), /Financing terms longer than 18 months cannot be combined with sale pricing\. Regular prices apply\./);
   assert.match(api.email(), /Regular price: \$899\.99/);
   assert.match(api.email(), /Outlet/);
   api.setExt(false);
@@ -438,7 +439,7 @@ test('v2.7.9 customer wording', function(){
     assert.equal(msg.indexOf('Outlet chair, Linen, Outlet'), -1);
     assert.equal(count(msg, 'Sale pricing does not apply with financing over 18 months.'), 1);
     assert.equal(count(msg, 'Outlet pricing does not apply with financing over 18 months.'), 1);
-    assert.equal(count(msg, 'Displayed prices are regular prices. Financing longer than 18 months cannot be combined with sale or outlet pricing.'), 1);
+    assert.equal(count(msg, 'Displayed prices are regular prices. Financing longer than 18 months cannot be combined with sale or outlet pricing.'), 0);
     assert.equal(count(msg, 'Financing terms longer than 18 months cannot be combined with sale pricing. Regular prices apply.'), 1);
   });
 
@@ -499,7 +500,7 @@ test('v2.7.9 customer wording', function(){
 
 test('the service worker can install when the SKU files are missing', function(){
   var sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.match(sw, /VERSION='2\.8\.1'/);
+  assert.match(sw, /VERSION='2\.8\.2'/);
   var precache = sw.match(/var PRECACHE=\[(.*?)\]/)[1];
   assert.equal(precache.indexOf('sku-index.json'), -1);
   assert.equal(precache.indexOf('sku-details.json'), -1);

@@ -94,8 +94,10 @@ test('both real text and email include the disclosure, and longer than 18 months
   email = api.email();
   assert.match(text, /Items: \$150\.00/);
   assert.match(email, /Regular price: \$150\.00/);
-  assert.match(text, /Displayed prices are regular prices\./);
-  assert.match(email, /Displayed prices are regular prices\./);
+  assert.equal(text.indexOf('Displayed prices are regular prices.'), -1);
+  assert.equal(email.indexOf('Displayed prices are regular prices.'), -1);
+  assert.equal(text.split('Financing terms longer than 18 months cannot be combined with sale pricing. Regular prices apply.').length, 2);
+  assert.equal(email.split('Financing terms longer than 18 months cannot be combined with sale pricing. Regular prices apply.').length, 2);
   assert.equal(text.indexOf('$100.00'), -1);
   assert.equal(email.indexOf('$100.00'), -1);
   assert.ok(api.valid('sms').length === 0, JSON.stringify(api.valid('sms')));
