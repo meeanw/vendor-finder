@@ -56,6 +56,8 @@ test('the nightly picker keeps the priority SKUs and caps new and refresh work',
   assert.equal(skus[0], '545060179');
   assert.ok(skus.indexOf('222222222') >= 0);
   assert.equal(chosen.filter(function(job){ return !job.refresh; }).length, 2);
+  var newest = details.choose({'111111111':['A','/a'], '333333333':['C','/c'], '222222222':['B','/b']}, {}, {newCap:1, refreshCap:0});
+  assert.equal(newest[0].sku, '333333333');
 });
 
 test('a details run stops on the clock or a block and keeps rows already saved', async function(){
