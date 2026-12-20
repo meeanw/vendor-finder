@@ -261,6 +261,62 @@ test('the previous cart layout is still read when the new POS markers are absent
   assert.equal(p.rows[0].price, '1099.00');
 });
 
+test('Stanfield 204251691 keeps the website color, size, and showroom delivery', function(){
+  var saved = require('../sku-details.json')['204251691'];
+  var index = require('../sku-index.json')['204251691'];
+  assert.deepEqual(index, ['Stanfield Dual Power Layflat Loveseat', '/living-rooms/loveseats/stanfield-dual-power-layflat-loveseat-204251691']);
+  assert.equal(saved.color, 'Everest');
+  assert.equal(saved.w, 66.5);
+  assert.equal(saved.d, 38);
+  assert.equal(saved.h, 41);
+  assert.equal(saved.delivery, 'Get it by Thursday, December 24');
+  assert.equal(saved.checked, '2026-12-20');
+  var page = loadPage();
+  var searches = 0;
+  page.win.fetch = function(url){
+    var s = String(url);
+    if(/\/search\//.test(s)) searches++;
+    if(/sku-index\.json/.test(s)) return Promise.resolve({ok:true, json:function(){return Promise.resolve({'204251691':index})}});
+    if(/sku-details\.json/.test(s)) return Promise.resolve({ok:true, json:function(){return Promise.resolve({'204251691':saved})}});
+    return Promise.resolve({ok:true, json:function(){return Promise.resolve({})}});
+  };
+  page.cart.seedReview([{sku:'204251691', name:'Stanfield Dual Power Layflat Loveseat', vendor:'Everest', price:'1502.95', reg:'1669.95', qty:'1'}], {layout:'pos'});
+  return page.cart.enrich().then(function(rows){
+    assert.equal(searches, 0);
+    assert.equal(rows[0].color, 'Everest');
+    assert.equal(rows[0].size, '66.5" W x 38" D x 41" H');
+    assert.match(rows[0].del, /^Get it by /);
+    assert.equal(page.win.document.getElementById('rcartpanel').textContent.indexOf('Size not found, type it in'), -1);
+  });
+});
+
+test('a cart SKU missing from the index is still searched, and a missing size can be typed', function(){
+  var page = loadPage();
+  var searches = 0;
+  page.win.fetch = function(url){
+    var s = String(url);
+    if(/sku-index\.json/.test(s)) return Promise.resolve({ok:true, json:function(){return Promise.resolve({})}});
+    if(/sku-details\.json/.test(s)) return Promise.resolve({ok:true, json:function(){return Promise.resolve({})}});
+    if(/\/search\//.test(s)){
+      searches++;
+      return Promise.resolve({ok:true, json:function(){return Promise.resolve({response:{total_num_results:1, results:[{value:'New Sofa', variations:[{value:'New Sofa', data:{
+        variation_id:'999000111',
+        url:'/living-rooms/sofas/new-sofa-999000111',
+        facets:[{name:'color', values:['Sage']}],
+        Pricing:JSON.stringify({price:800, originalPrice:800, priceStyle:'Retail'})
+      }}]}]}})}});
+    }
+    return Promise.resolve({ok:true, json:function(){return Promise.resolve({})}});
+  };
+  page.cart.seedReview([{sku:'999000111', name:'New Sofa', price:'800.00', reg:'800.00', qty:'1'}], {layout:'pos'});
+  return page.cart.enrich().then(function(rows){
+    assert.ok(searches > 0);
+    assert.equal(rows[0].color, 'Sage');
+    assert.equal(rows[0].size, '');
+    assert.match(page.win.document.getElementById('rcartpanel').textContent, /Size not found, type it in/);
+  });
+});
+
 test('SKU details fill color, size and delivery time frame on the review row', function(){
   var page = loadPage();
   var calls = [];

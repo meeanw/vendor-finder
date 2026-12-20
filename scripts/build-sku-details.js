@@ -135,7 +135,8 @@ function choose(index, details, caps){
     var row = details[sku];
     if(!row || !(row.w > 0 && row.d > 0 && row.h > 0)) add(sku, false);
   });
-  Object.keys(index).sort().some(function(sku){
+  // Highest SKUs first. The nightly cap is 2,000, and low numbers already have a long backlog, so a new POS item such as 204251691 is not left at the end of the queue.
+  Object.keys(index).sort(function(a, b){ return b.localeCompare(a); }).some(function(sku){
     if(want.filter(function(job){ return !job.refresh; }).length >= newCap) return true;
     if(!details[sku]) add(sku, false);
     return false;

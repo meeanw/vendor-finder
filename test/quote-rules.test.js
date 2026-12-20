@@ -220,6 +220,8 @@ test('the financing disclosure is included only when extended financing is on', 
       items: [{name: 'Lugano chair', qty: 1, price: 100, regular: 150, discounted: true}],
       delivery: '0'
     });
+    assert.match(out.text, /Financing terms longer than 18 months cannot be combined with sale pricing\. Regular prices apply\./);
+    assert.match(out.email, /Financing terms longer than 18 months cannot be combined with sale pricing\. Regular prices apply\./);
     assert.match(out.text, /Financing options:/);
     assert.match(out.email, /financing options:/i);
     assert.match(out.text, /Delivery to 08807: \$0\.00/);
