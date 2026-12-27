@@ -64,9 +64,11 @@ function parseDimensions(html, sku){
   var block = skuBlock(text, sku);
   if(!block) return null;
   var dim = /CompositeWidthDepthHeight","displayName":"Dimensions \(in\)","value":\["W: ([\d.]+)" x D: ([\d.]+)" x H: ([\d.]+)"/.exec(block);
-  if(!dim) return null;
-  var out = {w:num(dim[1]), d:num(dim[2]), h:num(dim[3])};
-  if(!out.w || !out.d || !out.h) return null;
+  var out = {};
+  if(dim){
+    out.w = num(dim[1]); out.d = num(dim[2]); out.h = num(dim[3]);
+    if(!out.w || !out.d || !out.h){ delete out.w; delete out.d; delete out.h; }
+  }
   var leaf = /L:\s*([\d.]+)"[^<\]]{0,80}\(W\/\s*leaf\)/i.exec(block);
   if(leaf && num(leaf[1])) out.leaf = num(leaf[1]);
   var pieces = [];
@@ -93,7 +95,13 @@ function parseDimensions(html, sku){
     return false;
   });
   if(color) out.color = color;
+  if(!(out.w && out.d && out.h) && !(out.pieces && out.pieces.length) && !out.color) return null;
   return out;
+}
+function hasSize(row){
+  if(!row) return false;
+  if(row.w > 0 && row.d > 0 && row.h > 0) return true;
+  return !!(row.pieces && row.pieces.length);
 }
 function deliveryFromCard(product){
   var timeline = product && product.deliveryTimeline;
@@ -133,12 +141,20 @@ function choose(index, details, caps){
   }
   PRIORITY.forEach(function(sku){
     var row = details[sku];
-    if(!row || !(row.w > 0 && row.d > 0 && row.h > 0)) add(sku, false);
+    if(!hasSize(row)) add(sku, false);
   });
   // Highest SKUs first. The nightly cap is 2,000, and low numbers already have a long backlog, so a new POS item such as 204251691 is not left at the end of the queue.
   Object.keys(index).sort(function(a, b){ return b.localeCompare(a); }).some(function(sku){
     if(want.filter(function(job){ return !job.refresh; }).length >= newCap) return true;
     if(!details[sku]) add(sku, false);
+    return false;
+  });
+  // A saved row with delivery but no size was never retried, because only missing SKUs were queued.
+  var sizeCap = Math.min(200, Math.max(newCap, 0));
+  var sizeAdded = 0;
+  Object.keys(index).sort(function(a, b){ return b.localeCompare(a); }).some(function(sku){
+    if(sizeAdded >= sizeCap) return true;
+    if(details[sku] && !hasSize(details[sku])){ add(sku, false); sizeAdded++; }
     return false;
   });
   var oldest = Object.keys(details).filter(function(sku){ return details[sku] && details[sku].checked && index[sku]; })
@@ -191,11 +207,11 @@ async function enrichJob(job, details, checked, fetchCard, fetchPage){
   var color = colorFromCard(card);
   if(delivery){ next.delivery = delivery; next.checked = checked; }
   if(color && !next.color) next.color = color;
-  if(!job.refresh && !(next.w && next.d && next.h) && job.path){
+  if(!hasSize(next) && job.path){
     var html = await fetchPage(job.path, job.sku);
     var parsed = parseDimensions(html, job.sku);
     if(parsed){
-      next.w = parsed.w; next.d = parsed.d; next.h = parsed.h;
+      if(parsed.w && parsed.d && parsed.h){ next.w = parsed.w; next.d = parsed.d; next.h = parsed.h; }
       if(parsed.leaf) next.leaf = parsed.leaf; else delete next.leaf;
       if(parsed.pieces) next.pieces = parsed.pieces; else delete next.pieces;
       if(parsed.color && !next.color) next.color = parsed.color;
@@ -277,6 +293,7 @@ module.exports = {
   parseDimensions:parseDimensions,
   deliveryFromCard:deliveryFromCard,
   choose:choose,
+  hasSize:hasSize,
   runBudget:runBudget,
   internal:internal,
   cleanText:cleanText,
