@@ -417,6 +417,44 @@ test('a POS line with no space after the color separator still reads the SKU and
   });
 });
 
+test('whole-purchase Platinum stays off when the cart only shows the offer price', function(){
+  var page = loadPage();
+  var p = parse(page.cart, benningtonCart());
+  assert.equal(p.platinum, '129.95');
+  assert.equal(p.platinumOn, false);
+  assert.equal(p.check.ok, true);
+  assert.equal(p.check.formula, '(1099.90 − 0.00 + 169.99) × 6.625% = 84.13');
+  page.cart.merge({layout:'pos', rows:[{sku:'204251691', name:'Stanfield Dual Power Layflat Loveseat', price:'1502.95', reg:'1669.95', qty:'1'}], platinum:'179.95', platinumOn:true});
+  assert.equal(page.cart.state().platinumOn, true);
+  page.cart.merge(p);
+  assert.equal(page.cart.state().platinumOn, false);
+  assert.equal(p.check.ok, true);
+});
+
+test('a piece already in the quote can still be checked and added again', function(){
+  var page = loadPage();
+  page.api.load({name:'Jamie Cole', phone:'9085550100', email:'jamie@example.com', zip:'08844', dl:'169.99', ext:false, notes:'', pn:'', items:[
+    {n:'Raymour & Flanigan', d:'Bennington Manual Living Room Set', sku:'288051356', fin:'Savannah Brown', q:'1', p:'1099.90', rg:'1099.90'}
+  ]});
+  var p = parse(page.cart, benningtonCart());
+  page.cart.merge(p);
+  page.cart.seedReview(page.cart.state().rows, p);
+  var doc = page.win.document;
+  var box = doc.querySelector('[data-cartfield="on"]');
+  assert.ok(box);
+  assert.equal(box.disabled, false);
+  assert.equal(box.checked, false);
+  assert.match(doc.getElementById('rcartpanel').textContent, /Already in quote as item 1/);
+  box.checked = true;
+  box.dispatchEvent(new page.win.Event('change', {bubbles:true}));
+  var add = doc.querySelector('[data-cart="add"]');
+  assert.equal(add.disabled, false);
+  assert.match(add.textContent, /Add checked pieces \(1\)/);
+  page.cart.commit();
+  var skus = JSON.parse(page.win.localStorage.getItem('vf-rep-v1') || '{}').items.map(function(x){ return x.sku; });
+  assert.deepEqual(skus, ['288051356', '288051356']);
+});
+
 test('phone OCR of the Bennington cart keeps the SKU when the separator becomes a hyphen and the total has a split dollar amount', function(){
   var page = loadPage();
   var text = [
