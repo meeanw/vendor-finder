@@ -379,17 +379,17 @@
   function formatSize(dim){
     if(!dim) return '';
     var w = sizeNum(dim.w), d = sizeNum(dim.d), h = sizeNum(dim.h);
-    if(!w || !d || !h) return '';
-    var s = w + '" W x ' + d + '" D x ' + h + '" H';
+    var s = (w && d && h) ? w + '" W x ' + d + '" D x ' + h + '" H' : '';
     var leaf = sizeNum(dim.leaf);
-    if(leaf) s += ' (' + leaf + '" W with leaf)';
+    if(s && leaf) s += ' (' + leaf + '" W with leaf)';
     if(dim.pieces && dim.pieces.length){
-      s += '; ' + dim.pieces.map(function(p){
+      var pieces = dim.pieces.map(function(p){
         var name = p && p.name ? String(p.name).replace(/\s+/g, ' ').trim() + ': ' : '';
         if(p && sizeNum(p.l) && sizeNum(p.w) && sizeNum(p.h)) return name + sizeNum(p.l) + '" L x ' + sizeNum(p.w) + '" W x ' + sizeNum(p.h) + '" H';
         if(p && sizeNum(p.w) && sizeNum(p.d) && sizeNum(p.h)) return name + sizeNum(p.w) + '" W x ' + sizeNum(p.d) + '" D x ' + sizeNum(p.h) + '" H';
         return '';
       }).filter(Boolean).join('; ');
+      if(pieces) s = s ? s + '; ' + pieces : pieces;
     }
     return s;
   }

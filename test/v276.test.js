@@ -500,7 +500,7 @@ test('v2.7.9 customer wording', function(){
 
 test('the service worker can install when the SKU files are missing', function(){
   var sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  assert.match(sw, /VERSION='2\.8\.2'/);
+  assert.match(sw, /VERSION='2\.8\.3'/);
   var precache = sw.match(/var PRECACHE=\[(.*?)\]/)[1];
   assert.equal(precache.indexOf('sku-index.json'), -1);
   assert.equal(precache.indexOf('sku-details.json'), -1);

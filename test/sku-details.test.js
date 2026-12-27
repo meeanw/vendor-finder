@@ -33,6 +33,16 @@ test('dimensions use the W x D x H field for the exact SKU, including a table le
   assert.equal(parsed.pieces[0].name, 'Everest Left Arm Facing Loveseat');
   assert.equal(parsed.pieces[0].l, 74);
   assert.match(VFQ.formatSize(parsed), /118" W x 95" D x 29" H; Everest Left Arm Facing Loveseat: 74" L x 43" W x 35.5" H/);
+  var piecesOnly = block('288051356', '{"name":"AdditionalDimensions","displayName":"Additional Dimensions","value":["Bennington Manual Reclining Sofa&lt;br /&gt;L: 77\\" x W: 37.5\\" x H: 40\\""]},{"name":"Color","displayName":"Color","value":["Savannah Brown"]}');
+  var set = details.parseDimensions(piecesOnly, '288051356');
+  assert.equal(set.w, undefined);
+  assert.equal(set.color, 'Savannah Brown');
+  assert.equal(set.pieces.length, 1);
+  assert.equal(set.pieces[0].name, 'Bennington Manual Reclining Sofa');
+  assert.equal(set.pieces[0].l, 77);
+  assert.equal(set.pieces[0].w, 37.5);
+  assert.equal(set.pieces[0].h, 40);
+  assert.equal(VFQ.formatSize(set), 'Bennington Manual Reclining Sofa: 77" L x 37.5" W x 40" H');
 });
 
 test('saved fields drop internal codes and delivery notes stay public', function(){
@@ -58,6 +68,12 @@ test('the nightly picker keeps the priority SKUs and caps new and refresh work',
   assert.equal(chosen.filter(function(job){ return !job.refresh; }).length, 2);
   var newest = details.choose({'111111111':['A','/a'], '333333333':['C','/c'], '222222222':['B','/b']}, {}, {newCap:1, refreshCap:0});
   assert.equal(newest[0].sku, '333333333');
+  var retry = details.choose(
+    {'288051356':['Bennington','/bennington'], '799335522':['Later','/later']},
+    {'288051356':{delivery:'Get it by Wednesday, December 30', checked:'2026-12-27', color:'Savannah Brown'}},
+    {newCap:1, refreshCap:0}
+  );
+  assert.ok(retry.some(function(job){ return job.sku === '288051356' && job.path === '/bennington'; }));
 });
 
 test('a details run stops on the clock or a block and keeps rows already saved', async function(){
@@ -82,7 +98,7 @@ test('a details run stops on the clock or a block and keeps rows already saved',
   assert.equal(blocked.blocked, 1);
   assert.equal(Object.keys(saved).length, 1);
   assert.equal(saved['1'].delivery, 'Get it by Monday, November 23');
-  var timed = {};
+  var timed = {'9':{w:30, d:20, h:10, checked:'2026-11-01'}, '8':{w:30, d:20, h:10, checked:'2026-11-01'}};
   clock = 0;
   await details.runBudget({
     jobs:[{sku:'9', refresh:true, path:'/z'}, {sku:'8', refresh:true, path:'/y'}],
@@ -92,7 +108,22 @@ test('a details run stops on the clock or a block and keeps rows already saved',
     deadline:5,
     checked:'2026-11-20',
     fetchCard:async function(){ clock += 5; return {deliveryTimeline:{date:{label:'Get it in', text:'2-4 weeks'}}}; },
-    fetchPage:async function(){ throw new Error('page should not be fetched for a refresh'); }
+    fetchPage:async function(){ throw new Error('page should not be fetched for a refresh that already has a size'); }
   });
-  assert.deepEqual(Object.keys(timed), ['9']);
+  assert.equal(timed['9'].delivery, 'Get it in 2-4 weeks');
+  assert.equal(timed['8'].delivery, undefined);
+  var sized = {'9':{w:32, d:35, h:41, delivery:'Get it in 2-4 weeks', checked:'2026-11-01'}};
+  clock = 0;
+  await details.runBudget({
+    jobs:[{sku:'9', refresh:true, path:'/z'}],
+    details:sized,
+    concurrency:1,
+    now:function(){ return clock; },
+    deadline:20,
+    checked:'2026-11-20',
+    fetchCard:async function(){ clock += 5; return {deliveryTimeline:{date:{label:'Get it in', text:'2-4 weeks'}}}; },
+    fetchPage:async function(){ throw new Error('page should not be fetched for a refresh that already has a size'); }
+  });
+  assert.equal(sized['9'].w, 32);
+  assert.equal(sized['9'].delivery, 'Get it in 2-4 weeks');
 });
