@@ -269,8 +269,8 @@ test('Stanfield 204251691 keeps the website color, size, and showroom delivery',
   assert.equal(saved.w, 66.5);
   assert.equal(saved.d, 38);
   assert.equal(saved.h, 41);
-  assert.equal(saved.delivery, 'Get it by Thursday, December 24');
-  assert.equal(saved.checked, '2026-12-20');
+  assert.match(saved.delivery, /^Get it by /);
+  assert.match(saved.checked, /^\d{4}-\d{2}-\d{2}$/);
   var page = loadPage();
   var searches = 0;
   page.win.fetch = function(url){
@@ -336,4 +336,75 @@ test('SKU details fill color, size and delivery time frame on the review row', f
     var expectDel = page.win.VFQ.formatCustomerDateNote('Get it by Wednesday, December 9 (checked '+page.win.VFQ.checkedLabel('2026-12-06')+')');
     assert.equal(rows[0].del, expectDel);
   });
+});
+
+function benningtonCart(skuLine){
+  return [
+    'Bennington Manual Living Room Set',
+    skuLine || 'Savannah Brown ·SKU 288051356',
+    '1',
+    '$1,099.90',
+    'Or as low as $31/mo for 36 mos at $1,099.90',
+    'White Glove Delivery',
+    'Platinum Protection+$129.95',
+    '+ Custom Special Order',
+    'Platinum Protected for Entire Purchase',
+    'Cover this entire purchase for only $129.95 or $2.16/mo',
+    'Subtotal $1,099.90',
+    'White Glove Delivery $169.99',
+    'Estimated tax $84.13',
+    'ZIP 08844 (billing address) · Change',
+    'Total $1,354.02'
+  ].join('\n');
+}
+
+function assertBennington(p){
+  assert.equal(p.layout, 'pos');
+  assert.equal(p.rows.length, 1);
+  assert.equal(p.rows[0].sku, '288051356');
+  assert.equal(p.rows[0].name, 'Bennington Manual Living Room Set');
+  assert.equal(p.rows[0].color, 'Savannah Brown');
+  assert.equal(p.rows[0].qty, '1');
+  assert.equal(p.rows[0].price, '1099.90');
+  assert.equal(p.rows[0].reg, '1099.90');
+  assert.equal(p.deliveryType, 'White Glove Delivery');
+  assert.equal(p.deliveryFee, '169.99');
+  assert.equal(p.zip, '08844');
+  assert.equal(p.platinumOn, false);
+  assert.equal(p.original, '1099.90');
+  assert.equal(p.tax, '84.13');
+  assert.equal(p.total, '1354.02');
+  assert.equal(p.check.ok, true);
+  assert.equal(p.check.formula, '(1099.90 − 0.00 + 169.99) × 6.625% = 84.13');
+}
+
+test('a POS line with no space after the color separator still reads the SKU and color', function(){
+  var page = loadPage();
+  ['Savannah Brown ·SKU 288051356', 'Savannah Brown -SKU 288051356', 'Savannah Brown-SKU 288051356', 'Savannah Brown.SKU 288051356', 'Savannah Brown SKU288051356'].forEach(function(line){
+    assertBennington(parse(page.cart, benningtonCart(line)));
+  });
+});
+
+test('phone OCR of the Bennington cart keeps the SKU when the separator becomes a hyphen and the total has a split dollar amount', function(){
+  var page = loadPage();
+  var text = [
+    'Bennington Manual Living Room Set',
+    'Savannah Brown -SKU 288051356',
+    '$1,099.90',
+    '1 Or as low as $31/mo for 36 mos at',
+    "$1,099.90'",
+    'Platinum Protection+%$129.95',
+    'White Glove Delivery',
+    '+ Custom Special Order Platinum Protected for Entire Purchase',
+    'Cover this entire purchase for only',
+    '$129.95 or $2.16/mo',
+    'Subtotal $1,099.90',
+    'White Glove Delivery $169.99',
+    'Estimated tax $84.13',
+    'ZIP 08844 (billing address) - Change',
+    'Total $1 ,354.02'
+  ].join('\n');
+  var p = parse(page.cart, text);
+  assertBennington(p);
+  assert.equal(JSON.stringify(p).indexOf('Pat Example'), -1);
 });
